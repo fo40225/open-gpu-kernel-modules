@@ -1453,7 +1453,25 @@ _memdescFreeInternal
         case ADDR_SYSMEM:
             if (pMemDesc->bInvalidateL2OnFree)
             {
-                memdescFlushGpuCaches(pMemDesc->pGpu, pMemDesc);
+                OBJGPU *pGpu = pMemDesc->pGpu;
+
+                //
+                // If this memdesc managed to outlive its pGpu getting detached,
+                // we're plenty off the rails already, but avoid using the pGpu
+                // and carry on as best we can
+                //
+                if (gpumgrIsGpuPointerValid(pGpu))
+                {
+                    memdescFlushGpuCaches(pGpu, pMemDesc);
+                }
+                else
+                {
+                    // Cross-GPU P2P: a sysmem/peer memdesc can be freed after the peer GPU
+                    // it was attached to is already gone; its FB L2 is gone too, so the
+                    // cache flush is safely skippable.
+                    NV_PRINTF(LEVEL_WARNING,
+                              "skipping L2 flush: sysmemdesc outlived its pGpu (p2p teardown)\n");
+                }
             }
 
             oldSize             = pMemDesc->Size;
