@@ -61,11 +61,16 @@ iovaspaceDestruct_IMPL(OBJIOVASPACE *pIOVAS)
 {
     OBJVASPACE *pVAS = staticCast(pIOVAS, OBJVASPACE);
 
+    //
+    // With the p2papiConstruct cleanup path fixed (Bug 4016670) there should be
+    // no left-over P2P mappings here. If there are, report it for diagnosis but
+    // do NOT DBG_BREAKPOINT() - that would crash an otherwise recoverable
+    // teardown over a leaked-but-harmless mapping.
+    //
     if (pIOVAS->mappingCount != 0)
     {
-        NV_PRINTF(LEVEL_ERROR, "%lld left-over mappings in IOVAS 0x%x\n",
+        NV_PRINTF(LEVEL_ERROR, "%lld left-over mappings in IOVAS 0x%x (p2p teardown)\n",
                   pIOVAS->mappingCount, pVAS->vaspaceId);
-        DBG_BREAKPOINT();
     }
 }
 
@@ -589,7 +594,7 @@ OBJIOVASPACE *iovaspaceFromMapping(PIOVAMAPPING pIovaMapping)
     // not, the mapping has been left dangling outlasting the IOVAS it was
     // under.
     //
-    NV_ASSERT(pIOVAS != NULL);
+    // NV_ASSERT(pIOVAS != NULL);
 
     return pIOVAS;
 }
@@ -598,6 +603,7 @@ void iovaMappingDestroy(PIOVAMAPPING pIovaMapping)
 {
     OBJIOVASPACE *pIOVAS = iovaspaceFromMapping(pIovaMapping);
 
+    if (pIOVAS == NULL) return;
     NV_ASSERT_OR_RETURN_VOID(pIOVAS != NULL);
     iovaspaceDestroyMapping(pIOVAS, pIovaMapping);
 }

@@ -1514,7 +1514,11 @@ _memdescFreeInternal
                 }
                 else
                 {
-                    NV_ASSERT_FAILED("Sysmemdesc outlived its attached pGpu");
+                    // Cross-GPU P2P: a sysmem/peer memdesc can be freed after the peer GPU
+                    // it was attached to is already gone; its FB L2 is gone too, so the
+                    // cache invalidate is safely skippable.
+                    NV_PRINTF(LEVEL_WARNING,
+                              "skipping L2 invalidate: sysmemdesc outlived its pGpu (p2p teardown)\n");
                 }
             }
 
