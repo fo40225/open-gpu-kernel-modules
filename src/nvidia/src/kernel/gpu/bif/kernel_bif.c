@@ -1161,8 +1161,31 @@ _kbifInitRegistryOverrides
 {
     NvU32 data32;
 
-    // P2P Override
-    pKernelBif->p2pOverride = 0x11;
+    //
+    // Consumer P2P enablement with graceful degradation. For any GPU pair the
+    // transport is chosen from the reported P2P caps in priority order
+    //     C2C -> NVLink -> PCIe BAR1 -> PCIe mailbox
+    // (see p2pGetCapsStatus() and p2papiConstruct()). We only widen what RM is
+    // allowed to consider -- the path actually used still follows real capability:
+    //
+    //   - p2pOverride: advertise P2P read/write so the PCIe path is reachable on
+    //     GeForce (which otherwise reports it disabled by regkey). Atomics is left
+    //     at _DEFAULT and decided by real requester-atomics capability
+    //     (osPcieAtomicsOpMask) in p2p_caps.c -- on where the platform supports it.
+    //   - forceP2PType = DEFAULT: do not pin a transport, so NVLink (and C2C) stay
+    //     preferred when present. Forcing PCIEP2P here would suppress NVLink P2P.
+    //   - pcieP2PType = AUTO: within PCIe, use BAR1 P2P when both GPUs have a static
+    //     BAR1 mapping and fall back to mailbox P2P otherwise. R595 additionally gates
+    //     BAR1 P2P on PDB_PROP_KBUS_SUPPORT_BAR1_P2P_BY_DEFAULT unless pcieP2PType is
+    //     pinned to BAR1; that property is set for the consumer/default chips in
+    //     g_kern_bus_nvoc.c. Do not pin BAR1 here: _kbusRequiresP2PMailboxBar1_GM107
+    //     skips the mailbox setup when pcieP2PType == BAR1, which would kill the
+    //     fallback.
+    //
+    pKernelBif->p2pOverride =
+        DRF_DEF(_REG_STR, _CL_FORCE_P2P, _READ,    _ENABLE) |
+        DRF_DEF(_REG_STR, _CL_FORCE_P2P, _WRITE,   _ENABLE) |
+        DRF_DEF(_REG_STR, _CL_FORCE_P2P, _ATOMICS, _DEFAULT);
     if (osReadRegistryDword(pGpu, NV_REG_STR_CL_FORCE_P2P, &data32) == NV_OK)
     {
         pKernelBif->p2pOverride = data32;
@@ -1170,15 +1193,16 @@ _kbifInitRegistryOverrides
         pKernelBif->setProperty(pKernelBif, PDB_PROP_KBIF_P2P_WRITES_DISABLED, FLD_TEST_DRF(_REG_STR, _CL_FORCE_P2P, _WRITE, _DISABLE, data32));
     }
 
-    // P2P force type override
-    pKernelBif->forceP2PType = NV_REG_STR_RM_FORCE_P2P_TYPE_PCIEP2P;
+    // Leave the transport unforced so NVLink stays preferred over PCIe.
+    pKernelBif->forceP2PType = NV_REG_STR_RM_FORCE_P2P_TYPE_DEFAULT;
     if (osReadRegistryDword(pGpu, NV_REG_STR_RM_FORCE_P2P_TYPE, &data32) == NV_OK &&
         (data32 <= NV_REG_STR_RM_FORCE_P2P_TYPE_MAX))
     {
         pKernelBif->forceP2PType = data32;
     }
 
-    pKernelBif->pcieP2PType = NV_REG_STR_RM_PCIEP2P_TYPE_DEFAULT;
+    // AUTO: PCIe BAR1 P2P when available, mailbox P2P as graceful fallback.
+    pKernelBif->pcieP2PType = NV_REG_STR_RM_PCIEP2P_TYPE_AUTO;
     if (osReadRegistryDword(pGpu, NV_REG_STR_RM_PCIEP2P_TYPE, &data32) == NV_OK)
     {
         pKernelBif->pcieP2PType = data32;

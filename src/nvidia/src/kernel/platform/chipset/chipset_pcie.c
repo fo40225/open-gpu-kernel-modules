@@ -210,36 +210,15 @@ static
 void
 objClBuildPcieAtomicsAllowList(OBJGPU *pGpu, OBJCL *pCl)
 {
-    OBJSYS *pSys = SYS_GET_INSTANCE();
-
-    // For non-x86 CPUs, allow list is built during chipset discovery.
-
-    // Intel IceLake
-    if ((pSys->cpuInfo.family == 0x6) &&
-        (pSys->cpuInfo.model == 0x6a) &&
-        (pSys->cpuInfo.stepping == 0x6))
-    {
-        pCl->setProperty(pCl, PDB_PROP_CL_BUG_3562968_WAR_ALLOW_PCIE_ATOMICS, NV_TRUE);
-    }
-    // Intel SapphireRapids
-    else if ((pSys->cpuInfo.family == 0x6) &&
-             (pSys->cpuInfo.model == 0x8f))
-    {
-        pCl->setProperty(pCl, PDB_PROP_CL_BUG_3562968_WAR_ALLOW_PCIE_ATOMICS, NV_TRUE);
-    }
-    // AMD Milan
-    else if (pSys->cpuInfo.family == 0x19 &&
-             pSys->cpuInfo.model == 0x1 &&
-             pSys->cpuInfo.stepping == 0x1)
-    {
-        pCl->setProperty(pCl, PDB_PROP_CL_BUG_3562968_WAR_ALLOW_PCIE_ATOMICS, NV_TRUE);
-    }
-    // AMD Genoa
-    else if (pSys->cpuInfo.family == 0x19 &&
-             pSys->cpuInfo.model == 0x11)
-    {
-        pCl->setProperty(pCl, PDB_PROP_CL_BUG_3562968_WAR_ALLOW_PCIE_ATOMICS, NV_TRUE);
-    }
+    //
+    // Allow PCIe requester atomics on all CPUs/chipsets. The real capability gate
+    // is osConfigurePcieReqAtomics() -> pci_enable_atomic_ops_to_root(), which only
+    // enables atomics when the host PCIe hierarchy actually advertises AtomicOp
+    // routing/completer support, so the CPU-model WAR allow-list is not needed as
+    // an extra restriction. (Originally limited to Intel IceLake/SapphireRapids and
+    // AMD Milan/Genoa.)
+    //
+    pCl->setProperty(pCl, PDB_PROP_CL_BUG_3562968_WAR_ALLOW_PCIE_ATOMICS, NV_TRUE);
     return;
 }
 

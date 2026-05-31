@@ -684,8 +684,31 @@ _p2pCapsGetPcieToplogySupportForBar1Atomics
     NvU8 *pP2PAtomicsCapStatus
 )
 {
-    // TODO: Bug 4648955 RM needs to perform discovery of PCIe topology support for atomics.
-    return NV_ERR_NOT_SUPPORTED;
+    OBJGPU *pGpu        = NULL;
+    NvU32   gpuInstance = 0;
+
+    //
+    // BAR1 P2P atomics require every GPU in the mask to have successfully enabled
+    // PCIe requester atomics: kbifProbePcieReqAtomicCaps() ->
+    // osConfigurePcieReqAtomics() -> pci_enable_atomic_ops_to_root() sets
+    // osPcieAtomicsOpMask != 0 only when the host PCIe hierarchy advertises
+    // AtomicOp routing/completer support. Default on; fall back to off (disable)
+    // if any GPU's platform cannot do PCIe atomics.
+    //
+    // (Was a TODO/Bug-4648955 stub that always returned NV_ERR_NOT_SUPPORTED.)
+    //
+    while ((pGpu = gpumgrGetNextGpu(gpuMask, &gpuInstance)) != NULL)
+    {
+        KernelBif *pKernelBif = GPU_GET_KERNEL_BIF(pGpu);
+        if ((pKernelBif == NULL) || (pKernelBif->osPcieAtomicsOpMask == 0))
+        {
+            *pP2PAtomicsCapStatus = NV0000_P2P_CAPS_STATUS_NOT_SUPPORTED;
+            return NV_ERR_NOT_SUPPORTED;
+        }
+    }
+
+    *pP2PAtomicsCapStatus = NV0000_P2P_CAPS_STATUS_OK;
+    return NV_OK;
 }
 
 /**
@@ -741,11 +764,21 @@ _kp2pCapsGetStatusOverPcieBar1
         }
     }
 
-    // Check if any overrides are enabled.
+    // Check if any overrides are enabled (governs read/write capability).
     if (_kp2pCapsCheckStatusOverridesForPcie(gpuMask, pP2PWriteCapStatus,
                                              pP2PReadCapStatus,
                                              pP2PAtomicsCapStatus))
     {
+        //
+        // Atomics: unless a ForceP2P regkey explicitly forced enable/disable,
+        // derive it from real PCIe requester-atomics capability so it defaults
+        // on and falls back to off when the platform cannot do atomics.
+        //
+        if (DRF_VAL(_REG_STR, _CL_FORCE_P2P, _ATOMICS, pKernelBif->p2pOverride) ==
+            NV_REG_STR_CL_FORCE_P2P_ATOMICS_DEFAULT)
+        {
+            _p2pCapsGetPcieToplogySupportForBar1Atomics(gpuMask, pP2PAtomicsCapStatus);
+        }
         return NV_OK;
     }
 
